@@ -66,7 +66,7 @@
     "defu": "^6.1.7",
     "markdownlint-cli": {
       "js-yaml": "^5.4.3",
-      "minimatch": "11.0.3",
+      "minimatch": "11.0.10",
       "markdownlint": {
         "re2js": "2.8.7"
       }
@@ -82,13 +82,13 @@
     "smol-toml": "^1.9.0",
     "yaml": "$yaml",
     "@eslint/config-array": {
-      "minimatch": "11.0.3"
+      "minimatch": "11.0.10"
     },
     "@typescript-eslint/typescript-estree": {
-      "minimatch": "11.0.3"
+      "minimatch": "11.0.10"
     },
     "eslint": {
-      "minimatch": "11.0.3"
+      "minimatch": "11.0.10"
     }
   },
   "allowScripts": {
