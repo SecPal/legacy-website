@@ -24,6 +24,10 @@ test("accepted enrollment reconciles every PR under protected phase two", () => 
   assert.equal(w.on.pull_request, undefined);
   assert.equal(w["cache-mode"], "none");
   assert.equal(w.concurrency["cancel-in-progress"], true);
+  assert.equal(
+    w.concurrency.group,
+    "dependabot-auto-merge-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}"
+  );
   const job = w.jobs["auto-merge"];
   assert.equal(job.if, undefined);
   assert.equal(
