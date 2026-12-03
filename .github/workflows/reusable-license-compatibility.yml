@@ -1,0 +1,228 @@
+---
+# SPDX-FileCopyrightText: 2025-2026 SecPal Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+name: Reusable - License Compatibility
+
+on:
+  workflow_call:
+    inputs:
+      python-version:
+        description: "Python version to use"
+        required: false
+        type: string
+        default: "3.x"
+
+permissions:
+  contents: read
+
+jobs:
+  license-check:
+    name: Check License Compatibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ inputs.python-version }}
+
+      - name: Install REUSE tool
+        run: pip install reuse
+
+      - name: Extract licenses
+        run: |
+          echo "Checking for AGPL-3.0-or-later compatibility..."
+          reuse spdx -o reuse.spdx
+
+      - name: Check AGPL compatibility
+        run: |
+          tailwind_plus_license_ref="LicenseRef-TailwindPlus"
+          tailwind_plus_license_file="LICENSES/LicenseRef-TailwindPlus.txt"
+          tailwind_plus_license_sha256="f34dfb2ffa166cb60cf0aa4b9cedca33ab8caee1438ef81e14399e24bdadac3c"
+
+          validate_custom_license_ref() {
+            local license_ref="$1"
+            local required_license="$2"
+            local license_file="$3"
+            local expected_sha256="$4"
+            local reference_label="$5"
+            local actual_sha256
+            local invalid_reuse_files
+            local matching_expressions
+            local invalid_expressions
+            local spdx_identifier_prefix
+            spdx_identifier_prefix="SPDX-License"
+            spdx_identifier_prefix="${spdx_identifier_prefix}-Identifier:"
+
+            collect_matching_expressions() {
+              local ref="$1"
+
+              {
+                git grep -h "$spdx_identifier_prefix.*$ref" -- . ':(exclude)LICENSES/*' \
+                  | sed -nE "s/.*${spdx_identifier_prefix}[[:space:]]*(.*)$/\\1/p" || true
+
+                if [ -f REUSE.toml ]; then
+                  python - "$ref" <<'PY'
+          import pathlib
+          import sys
+          import tomllib
+
+          spdx_license_identifier = "SPDX-License" + "-Identifier"
+          reuse_toml = pathlib.Path("REUSE.toml")
+          document = tomllib.loads(reuse_toml.read_text()) if reuse_toml.exists() else {"annotations": []}
+
+          for annotation in document.get("annotations", []):
+              expression = annotation.get(spdx_license_identifier)
+              if isinstance(expression, str) and sys.argv[1] in expression:
+                  print(expression)
+          PY
+                fi
+
+                if [ -f .reuse/dep5 ]; then
+                  awk -F': ' -v ref="$ref" '$1 == "License" && index($2, ref) { print $2 }' .reuse/dep5
+                fi
+              } | sed '/^[[:space:]]*$/d'
+            }
+
+            if ! printf '%s\n' "$licenses" | grep -qxF "$license_ref"; then
+              return
+            fi
+
+            if [ ! -f "$license_file" ]; then
+              echo "ERROR: $license_ref requires $license_file"
+              incompatible_found=1
+            else
+              actual_sha256="$(sha256sum "$license_file" | awk '{print $1}')"
+              if [ "$actual_sha256" != "$expected_sha256" ]; then
+                echo "ERROR: $license_ref must use the approved $reference_label text"
+                incompatible_found=1
+              fi
+            fi
+
+            invalid_reuse_files="$(
+              awk -v ref="$license_ref" -v required="$required_license" '
+                /^FileName:/ {
+                  if (file != "" && has_ref && !has_required) {
+                    print file
+                  }
+                  file = substr($0, index($0, ":") + 2)
+                  has_ref = 0
+                  has_required = 0
+                  next
+                }
+                /^LicenseInfoInFile:/ {
+                  license = substr($0, index($0, ":") + 2)
+                  if (license == ref) {
+                    has_ref = 1
+                  }
+                  if (license == required) {
+                    has_required = 1
+                  }
+                }
+                END {
+                  if (file != "" && has_ref && !has_required) {
+                    print file
+                  }
+                }
+              ' reuse.spdx
+            )"
+            if [ -n "$invalid_reuse_files" ]; then
+              echo "ERROR: $license_ref is only allowed in files that also declare" \
+                "$required_license in REUSE metadata:"
+              printf '%s\n' "$invalid_reuse_files"
+              incompatible_found=1
+            fi
+
+            matching_expressions="$(collect_matching_expressions "$license_ref")"
+            if [ -z "$matching_expressions" ]; then
+              echo "ERROR: $license_ref must appear in tracked REUSE metadata"
+              incompatible_found=1
+              return
+            fi
+
+            invalid_expressions="$(
+              printf '%s\n' "$matching_expressions" | awk -v required="$required_license" '
+                {
+                  expression = $0
+                  gsub(/[[:space:]]+/, " ", expression)
+                  if (expression ~ /(^|[[:space:]\(\)])OR([[:space:]\(\)]|$)/ || index(expression, required) == 0) {
+                    print
+                  }
+                }
+              '
+            )"
+            if [ -n "$invalid_expressions" ]; then
+              echo "ERROR: $license_ref is only allowed with $required_license" \
+                "in the same SPDX-License-Identifier expression:"
+              printf '%s\n' "$invalid_expressions"
+              incompatible_found=1
+            fi
+          }
+
+          # Extract all licenses from the SPDX file
+          licenses=$(grep "LicenseInfoInFile" reuse.spdx | cut -d':' -f2 | sort -u | tr -d ' ')
+
+          echo "Found licenses: $licenses"
+
+          # AGPL-3.0-or-later is compatible with:
+          # - AGPL-3.0-or-later itself
+          # - GPL-3.0-or-later (can be upgraded to AGPL)
+          # - LGPL-3.0-or-later (can be upgraded to AGPL)
+          # - MIT, BSD, Apache-2.0 (permissive licenses)
+          # - CC0-1.0 (public domain)
+          # - OFL-1.1 (SIL Open Font License: permits embedding in software/websites;
+          #   font files remain under OFL but their use in AGPL projects is allowed)
+          # - LicenseRef-TailwindPlus (Catalyst UI Kit: explicitly permits use in open source
+          #   projects, components remain under original license but usage is allowed)
+
+          compatible_licenses=(
+            "AGPL-3.0-or-later"
+            "GPL-3.0-or-later"
+            "LGPL-3.0-or-later"
+            "MIT"
+            "BSD-2-Clause"
+            "BSD-3-Clause"
+            "Apache-2.0"
+            "CC0-1.0"
+            "ISC"
+            "OFL-1.1"
+            "ODbL-1.0"   # Open Database License: accepted for bundled geo-data,
+                          # reference datasets, and similar data-only artifacts
+                          # (e.g. OpenPLZ); appropriate file-level usage is a
+                          # code-review concern - this check only verifies
+                          # AGPL compatibility
+            "LicenseRef-TailwindPlus"
+          )
+
+          incompatible_found=0
+          for license in $licenses; do
+            found=0
+            for compatible in "${compatible_licenses[@]}"; do
+              if [[ "$license" == "$compatible" ]]; then
+                found=1
+                break
+              fi
+            done
+            if [ $found -eq 0 ]; then
+              echo "ERROR: Incompatible license found: $license"
+              incompatible_found=1
+            fi
+          done
+
+          validate_custom_license_ref \
+            "$tailwind_plus_license_ref" \
+            "AGPL-3.0-or-later" \
+            "$tailwind_plus_license_file" \
+            "$tailwind_plus_license_sha256" \
+            "Tailwind Plus license text"
+
+          if [ $incompatible_found -eq 1 ]; then
+            echo "ERROR: Found licenses incompatible with AGPL-3.0-or-later"
+            exit 1
+          fi
+
+          echo "All licenses are compatible with AGPL-3.0-or-later ✓"

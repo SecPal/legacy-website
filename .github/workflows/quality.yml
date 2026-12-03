@@ -18,43 +18,33 @@ permissions:
 jobs:
   reuse:
     name: Check REUSE Compliance
-    uses: SecPal/.github/.github/workflows/reusable-reuse.yml@663706d3fdabc879654057eb52f9fa74460f1267 # v1.1.3
+    uses: ./.github/workflows/reusable-reuse.yml
 
   license-compatibility:
     name: Check License Compatibility
     # yamllint disable-line rule:line-length
-    uses: SecPal/.github/.github/workflows/reusable-license-compatibility.yml@663706d3fdabc879654057eb52f9fa74460f1267 # v1.1.3
+    uses: ./.github/workflows/reusable-license-compatibility.yml
 
   prettier:
     name: Formatting Check
-    uses: SecPal/.github/.github/workflows/reusable-prettier.yml@663706d3fdabc879654057eb52f9fa74460f1267 # v1.1.3
-    with:
-      node-version: "26.10.0"
+    uses: ./.github/workflows/reusable-prettier.yml
 
   markdown-lint:
     name: Markdown Lint
-    uses: SecPal/.github/.github/workflows/reusable-markdown-lint.yml@663706d3fdabc879654057eb52f9fa74460f1267 # v1.1.3
-    with:
-      governance-ref: "6f8e13a7a62cee356811a7f58d6b92119941652f"
-      node-version: "26.10.0"
+    uses: ./.github/workflows/reusable-markdown-lint.yml
 
   ai-instructions:
     name: AI Instructions
-    uses: SecPal/.github/.github/workflows/reusable-ai-instructions.yml@663706d3fdabc879654057eb52f9fa74460f1267 # v1.1.3
-    with:
-      node-version: "26.10.0"
+    uses: ./.github/workflows/reusable-ai-instructions.yml
 
   eslint:
     name: ESLint
-    uses: SecPal/.github/.github/workflows/reusable-node-lint.yml@663706d3fdabc879654057eb52f9fa74460f1267 # v1.1.3
-    with:
-      node-version: "26.10.0"
+    uses: ./.github/workflows/reusable-node-lint.yml
 
   astro-check:
     name: Astro TypeScript Check
-    uses: SecPal/.github/.github/workflows/reusable-node-build.yml@663706d3fdabc879654057eb52f9fa74460f1267 # v1.1.3
+    uses: ./.github/workflows/reusable-node-build.yml
     with:
-      node-version: "26.10.0"
       build-command: "npm run check"
 
   build:
@@ -74,7 +64,7 @@ jobs:
       - name: Scan repository security
         id: repository-security
         # yamllint disable-line rule:line-length
-        uses: SecPal/.github/.github/actions/trivy-repository-scan@663706d3fdabc879654057eb52f9fa74460f1267 # v1.1.3
+        uses: ./.github/actions/trivy-repository-scan
 
       - name: Require clean repository security
         if: ${{ always() }}
@@ -100,7 +90,6 @@ jobs:
 
   test:
     name: Node Tests
-    uses: SecPal/.github/.github/workflows/reusable-node-test.yml@663706d3fdabc879654057eb52f9fa74460f1267 # v1.1.3
+    uses: ./.github/workflows/reusable-node-test.yml
     with:
-      node-version: "26.10.0"
       test-command: "npm test"
