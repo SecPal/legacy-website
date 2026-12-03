@@ -38,8 +38,8 @@ for (const [name, job] of boundaries) {
     });
     const scan = steps.find((step) => step.id === "repository-security");
     assert.equal(
-      scan?.uses?.split("@")[0],
-      "SecPal/.github/.github/actions/trivy-repository-scan"
+      scan?.uses,
+      "./.github/actions/trivy-repository-scan"
     );
     for (const key of ["with", "env", "if", "continue-on-error"]) {
       assert.equal(Object.hasOwn(scan, key), false);

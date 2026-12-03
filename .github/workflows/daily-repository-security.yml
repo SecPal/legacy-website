@@ -40,7 +40,7 @@ jobs:
       - name: Scan repository security
         id: repository-security
         # yamllint disable-line rule:line-length
-        uses: SecPal/.github/.github/actions/trivy-repository-scan@663706d3fdabc879654057eb52f9fa74460f1267 # v1.1.3
+        uses: ./.github/actions/trivy-repository-scan
 
       - name: Require clean repository security
         if: ${{ always() }}
